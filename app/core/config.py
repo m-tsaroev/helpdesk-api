@@ -1,5 +1,5 @@
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -7,10 +7,12 @@ class Settings:
     app_name: str
     version: str
     debug: bool
+    database_url: str | None = field(repr=False)
 
 
 settings = Settings(
     app_name=os.getenv("APP_NAME", "Helpdesk API"),
-    version=os.getenv("APP_VERSION", "0.4.0"),
+    version=os.getenv("APP_VERSION", "0.5.0"),
     debug=os.getenv("DEBUG", "false").strip().lower() in {"1", "true", "yes", "on"},
+    database_url=os.getenv("DATABASE_URL"),
 )

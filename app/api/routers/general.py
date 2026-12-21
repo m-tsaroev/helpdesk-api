@@ -3,6 +3,7 @@ from datetime import datetime
 from fastapi import APIRouter
 
 from app.core.config import settings
+from app.core.database import check_database
 
 router = APIRouter()
 
@@ -14,6 +15,17 @@ def root() -> dict[str, str]:
 
 @router.get("/health", summary="Состояние сервера", description="Проверяет доступность приложения.")
 def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@router.get(
+    "/health/db",
+    summary="Состояние базы данных",
+    description="Проверяет доступность PostgreSQL с помощью SELECT 1.",
+    responses={503: {"description": "Database unavailable"}},
+)
+def database_health() -> dict[str, str]:
+    check_database()
     return {"status": "ok"}
 
 

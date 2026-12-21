@@ -4,7 +4,7 @@ from app.models import Ticket
 from app.schemas.ticket import TicketCreate, TicketPatch, TicketRead, TicketUpdate
 from app.services import tickets as service
 
-router = APIRouter()
+router = APIRouter(responses={503: {"description": "Database unavailable"}})
 
 
 @router.post(
@@ -14,7 +14,7 @@ router = APIRouter()
     summary="Создать заявку",
     description="Принимает название, описание и приоритет. ID, статус new и время создания назначает сервер.",
 )
-async def create_ticket(data: TicketCreate) -> Ticket:
+def create_ticket(data: TicketCreate) -> Ticket:
     return service.create_ticket(data)
 
 
@@ -22,9 +22,9 @@ async def create_ticket(data: TicketCreate) -> Ticket:
     "",
     response_model=list[TicketRead],
     summary="Список заявок",
-    description="Возвращает все заявки, хранящиеся в памяти сервера.",
+    description="Возвращает все заявки, сохранённые в PostgreSQL.",
 )
-async def list_tickets() -> list[Ticket]:
+def list_tickets() -> list[Ticket]:
     return service.list_tickets()
 
 
@@ -34,7 +34,7 @@ async def list_tickets() -> list[Ticket]:
     summary="Количество заявок",
     description="Возвращает текущее количество заявок.",
 )
-async def count_tickets() -> dict[str, int]:
+def count_tickets() -> dict[str, int]:
     return {"count": service.count_tickets()}
 
 
@@ -45,7 +45,7 @@ async def count_tickets() -> dict[str, int]:
     description="Возвращает заявку по её идентификатору или ошибку 404.",
     responses={404: {"description": "Ticket not found"}},
 )
-async def get_ticket(ticket_id: int) -> Ticket:
+def get_ticket(ticket_id: int) -> Ticket:
     return service.get_ticket_or_404(ticket_id)
 
 
@@ -56,7 +56,7 @@ async def get_ticket(ticket_id: int) -> Ticket:
     description="Заменяет пользовательские поля заявки. ID и время создания сохраняются.",
     responses={404: {"description": "Ticket not found"}},
 )
-async def replace_ticket(ticket_id: int, data: TicketUpdate) -> Ticket:
+def replace_ticket(ticket_id: int, data: TicketUpdate) -> Ticket:
     return service.replace_ticket(ticket_id, data)
 
 
@@ -67,7 +67,7 @@ async def replace_ticket(ticket_id: int, data: TicketUpdate) -> Ticket:
     description="Частично изменяет переданные поля заявки. Все остальные поля сохраняются.",
     responses={404: {"description": "Ticket not found"}},
 )
-async def patch_ticket(ticket_id: int, data: TicketPatch) -> Ticket:
+def patch_ticket(ticket_id: int, data: TicketPatch) -> Ticket:
     return service.patch_ticket(ticket_id, data)
 
 
@@ -78,6 +78,6 @@ async def patch_ticket(ticket_id: int, data: TicketPatch) -> Ticket:
     description="Удаляет заявку по идентификатору. При успехе возвращает 204 без тела ответа.",
     responses={404: {"description": "Ticket not found"}},
 )
-async def delete_ticket(ticket_id: int) -> Response:
+def delete_ticket(ticket_id: int) -> Response:
     service.delete_ticket(ticket_id)
     return Response(status_code=204)
