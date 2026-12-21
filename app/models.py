@@ -2,7 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
-from schemas import TicketDescription, TicketPriority, TicketStatus, TicketTitle
+from app.schemas.ticket import TicketDescription, TicketPriority, TicketStatus, TicketTitle
 
 
 class Ticket(BaseModel):
