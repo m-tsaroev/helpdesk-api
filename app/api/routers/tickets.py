@@ -2,8 +2,10 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Ticket
+from app.models import Comment, Ticket
+from app.schemas.comment import CommentCreate, CommentRead
 from app.schemas.ticket import TicketCreate, TicketPatch, TicketRead, TicketUpdate
+from app.services import comments as comment_service
 from app.services import tickets as service
 
 router = APIRouter(responses={503: {"description": "Database unavailable"}})
@@ -14,7 +16,8 @@ router = APIRouter(responses={503: {"description": "Database unavailable"}})
     status_code=201,
     response_model=TicketRead,
     summary="Создать заявку",
-    description="Принимает название, описание и приоритет. ID, статус new и время создания назначает сервер.",
+    description="Принимает название, описание, приоритет и необязательного владельца.",
+    responses={404: {"description": "User not found"}},
 )
 def create_ticket(data: TicketCreate, session: Session = Depends(get_db)) -> Ticket:
     return service.create_ticket(session, data)
@@ -55,8 +58,8 @@ def get_ticket(ticket_id: int, session: Session = Depends(get_db)) -> Ticket:
     "/{ticket_id}",
     response_model=TicketRead,
     summary="Заменить заявку",
-    description="Заменяет пользовательские поля заявки. ID и время создания сохраняются.",
-    responses={404: {"description": "Ticket not found"}},
+    description="Заменяет пользовательские поля с проверкой перехода статуса. ID и время создания сохраняются.",
+    responses={404: {"description": "Ticket or user not found"}, 409: {"description": "Недопустимый переход"}},
 )
 def replace_ticket(
     ticket_id: int, data: TicketUpdate, session: Session = Depends(get_db)
@@ -68,8 +71,8 @@ def replace_ticket(
     "/{ticket_id}",
     response_model=TicketRead,
     summary="Обновить заявку",
-    description="Частично изменяет переданные поля заявки. Все остальные поля сохраняются.",
-    responses={404: {"description": "Ticket not found"}},
+    description="Частично изменяет переданные поля заявки с проверкой перехода статуса.",
+    responses={404: {"description": "Ticket or user not found"}, 409: {"description": "Недопустимый переход"}},
 )
 def patch_ticket(
     ticket_id: int, data: TicketPatch, session: Session = Depends(get_db)
@@ -87,3 +90,26 @@ def patch_ticket(
 def delete_ticket(ticket_id: int, session: Session = Depends(get_db)) -> Response:
     service.delete_ticket(session, ticket_id)
     return Response(status_code=204)
+
+@router.post(
+    "/{ticket_id}/comments",
+    status_code=201,
+    response_model=CommentRead,
+    summary="Добавить комментарий",
+    description="Комментарий от существующего пользователя к существующей заявке.",
+    responses={404: {"description": "Ticket or user not found"}},
+)
+def create_comment(
+    ticket_id: int, data: CommentCreate, session: Session = Depends(get_db)
+) -> Comment:
+    return comment_service.create_comment(session, ticket_id, data)
+
+
+@router.get(
+    "/{ticket_id}/comments",
+    response_model=list[CommentRead],
+    summary="Список комментариев",
+    responses={404: {"description": "Ticket not found"}},
+)
+def list_comments(ticket_id: int, session: Session = Depends(get_db)) -> list[Comment]:
+    return comment_service.list_comments(session, ticket_id)

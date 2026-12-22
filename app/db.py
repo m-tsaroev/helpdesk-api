@@ -55,7 +55,11 @@ def get_db() -> Iterator[Session]:
 
     try:
         with SessionLocal() as session:
-            yield session
+            try:
+                yield session
+            except Exception:
+                session.rollback()
+                raise
     except (OperationalError, InterfaceError, DisconnectionError):
         logger.warning("Database unavailable")
         raise HTTPException(status_code=503, detail="Database unavailable") from None

@@ -7,6 +7,7 @@ from typing_extensions import TypedDict
 TicketTitle = Annotated[str, Field(min_length=3, max_length=120)]
 TicketDescription = Annotated[str, Field(min_length=10)]
 TicketStatus = Literal["new", "in_progress", "resolved", "closed"]
+UserId = Annotated[int, Field(gt=0)]
 TicketPriority = Literal["low", "normal", "high"]
 
 
@@ -16,6 +17,7 @@ class TicketCreate(BaseModel):
     title: TicketTitle
     description: TicketDescription
     priority: TicketPriority = "normal"
+    owner_id: UserId | None = None
 
 
 class TicketUpdate(TicketCreate):
@@ -29,6 +31,7 @@ class TicketPatch(TypedDict, total=False):
     description: TicketDescription
     status: TicketStatus
     priority: TicketPriority
+    owner_id: UserId | None
 
 
 class TicketRead(BaseModel):
@@ -40,3 +43,4 @@ class TicketRead(BaseModel):
     status: TicketStatus
     priority: TicketPriority
     created_at: datetime
+    owner_id: int | None

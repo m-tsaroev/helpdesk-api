@@ -1,9 +1,20 @@
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, Identity, Integer, String, Text, func, text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Identity, Integer, String, Text, func, text as sql_text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, Identity(always=True), primary_key=True)
+    email: Mapped[str] = mapped_column(String(254), unique=True, nullable=False)
+    display_name: Mapped[str] = mapped_column(String(120), nullable=False)
+
+    tickets: Mapped[list["Ticket"]] = relationship(back_populates="owner")
+    comments: Mapped[list["Comment"]] = relationship(back_populates="author")
 
 
 class Ticket(Base):
@@ -23,16 +34,46 @@ class Ticket(Base):
     id: Mapped[int] = mapped_column(Integer, Identity(always=True), primary_key=True)
     title: Mapped[str] = mapped_column(String(120), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
-    status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'new'"))
-    priority: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'normal'"))
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default=sql_text("'new'"))
+    priority: Mapped[str] = mapped_column(Text, nullable=False, server_default=sql_text("'normal'"))
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP")
+        DateTime(timezone=True), nullable=False, server_default=sql_text("CURRENT_TIMESTAMP")
     )
 
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        server_default=text("CURRENT_TIMESTAMP"),
+        server_default=sql_text("CURRENT_TIMESTAMP"),
         onupdate=func.now(),
     )
-    category: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'general'"))
+    category: Mapped[str] = mapped_column(Text, nullable=False, server_default=sql_text("'general'"))
+
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", name="tickets_owner_id_fkey"), index=True)
+
+    owner: Mapped[User | None] = relationship(back_populates="tickets")
+    comments: Mapped[list["Comment"]] = relationship(
+        back_populates="ticket", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class Comment(Base):
+    __tablename__ = "comments"
+    __table_args__ = (
+        CheckConstraint(
+            "char_length(text) <= 2000 AND text ~ '[^[:space:]]'",
+            name="comments_text_check",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, Identity(always=True), primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(
+        ForeignKey("tickets.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    author_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=sql_text("CURRENT_TIMESTAMP")
+    )
+
+    ticket: Mapped[Ticket] = relationship(back_populates="comments")
+    author: Mapped[User] = relationship(back_populates="comments")
