@@ -1,9 +1,10 @@
 from datetime import datetime
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.database import check_database
+from app.db import check_database, get_db
 
 router = APIRouter()
 
@@ -24,8 +25,8 @@ def health() -> dict[str, str]:
     description="Проверяет доступность PostgreSQL с помощью SELECT 1.",
     responses={503: {"description": "Database unavailable"}},
 )
-def database_health() -> dict[str, str]:
-    check_database()
+def database_health(session: Session = Depends(get_db)) -> dict[str, str]:
+    check_database(session)
     return {"status": "ok"}
 
 

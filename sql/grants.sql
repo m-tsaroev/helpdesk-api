@@ -1,0 +1,8 @@
+BEGIN;
+
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO helpdesk_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE tickets TO helpdesk_app;
+GRANT USAGE ON SEQUENCE tickets_id_seq TO helpdesk_app;
+
+COMMIT;
