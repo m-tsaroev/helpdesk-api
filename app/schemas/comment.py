@@ -4,6 +4,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from app.schemas.ticket import UserId
+from app.schemas.user import UserRead
 
 
 class CommentCreate(BaseModel):
@@ -21,3 +22,7 @@ class CommentRead(BaseModel):
     author_id: int
     text: str
     created_at: datetime
+
+
+class CommentWithAuthor(CommentRead):
+    author: UserRead

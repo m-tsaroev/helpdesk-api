@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Identity, Integer, String, Text, func, text as sql_text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Identity, Index, Integer, String, Text, func, text as sql_text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -20,6 +20,7 @@ class User(Base):
 class Ticket(Base):
     __tablename__ = "tickets"
     __table_args__ = (
+        Index("ix_tickets_status_created_id", "status", "created_at", "id"),
         CheckConstraint("char_length(title) >= 3", name="tickets_title_check"),
         CheckConstraint("char_length(description) >= 10", name="tickets_description_check"),
         CheckConstraint(

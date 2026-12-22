@@ -1,10 +1,12 @@
-from fastapi import APIRouter, Depends, Response
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import Comment, Ticket
-from app.schemas.comment import CommentCreate, CommentRead
-from app.schemas.ticket import TicketCreate, TicketPatch, TicketRead, TicketUpdate
+from app.schemas.comment import CommentCreate, CommentRead, CommentWithAuthor
+from app.schemas.ticket import TicketCreate, TicketListQuery, TicketPage, TicketPatch, TicketRead, TicketUpdate
 from app.services import comments as comment_service
 from app.services import tickets as service
 
@@ -25,12 +27,14 @@ def create_ticket(data: TicketCreate, session: Session = Depends(get_db)) -> Tic
 
 @router.get(
     "",
-    response_model=list[TicketRead],
-    summary="Список заявок",
-    description="Возвращает все заявки, сохранённые в PostgreSQL.",
+    response_model=TicketPage,
+    summary="Поиск и список заявок",
+    description="Комбинируемые фильтры, поиск, сортировка и постраничная выдача с владельцами.",
 )
-def list_tickets(session: Session = Depends(get_db)) -> list[Ticket]:
-    return service.list_tickets(session)
+def list_tickets(
+    query: Annotated[TicketListQuery, Query()], session: Session = Depends(get_db)
+) -> TicketPage:
+    return service.list_tickets(session, query)
 
 
 @router.get(
@@ -107,7 +111,7 @@ def create_comment(
 
 @router.get(
     "/{ticket_id}/comments",
-    response_model=list[CommentRead],
+    response_model=list[CommentWithAuthor],
     summary="Список комментариев",
     responses={404: {"description": "Ticket not found"}},
 )

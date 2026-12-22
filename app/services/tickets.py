@@ -1,11 +1,11 @@
 import logging
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import case, func, or_, select
+from sqlalchemy.orm import Session, joinedload
 
 from app.models import Ticket
-from app.schemas.ticket import TicketCreate, TicketPatch, TicketUpdate
+from app.schemas.ticket import TicketCreate, TicketListItem, TicketListQuery, TicketPage, TicketPatch, TicketUpdate
 from app.services.statuses import validate_transition
 from app.services.users import get_user_or_404
 
@@ -37,8 +37,34 @@ def create_ticket(session: Session, data: TicketCreate) -> Ticket:
     return ticket
 
 
-def list_tickets(session: Session) -> list[Ticket]:
-    return list(session.scalars(select(Ticket).order_by(Ticket.id)))
+def list_tickets(session: Session, query: TicketListQuery) -> TicketPage:
+    filters = []
+    if query.status is not None:
+        filters.append(Ticket.status == query.status)
+    if query.owner_id is not None:
+        filters.append(Ticket.owner_id == query.owner_id)
+    if query.created_after is not None:
+        filters.append(Ticket.created_at > query.created_after)
+    if query.search is not None:
+        filters.append(
+            or_(
+                Ticket.title.collate("und-x-icu").icontains(query.search, autoescape=True),
+                Ticket.description.collate("und-x-icu").icontains(query.search, autoescape=True),
+            )
+        )
+
+    total = session.scalar(select(func.count()).select_from(Ticket).where(*filters)) or 0
+    statement = select(Ticket).where(*filters).options(joinedload(Ticket.owner))
+
+    # Explicitly map allowed sort fields to SQL expressions.
+    if query.sort == "priority":
+        priority_rank = case({"high": 3, "normal": 2, "low": 1}, value=Ticket.priority)
+        statement = statement.order_by(priority_rank.desc())
+    statement = statement.order_by(Ticket.created_at.desc(), Ticket.id.desc())
+    statement = statement.limit(query.limit).offset(query.offset)
+
+    items = [TicketListItem.model_validate(ticket) for ticket in session.scalars(statement)]
+    return TicketPage(items=items, total=total, limit=query.limit, offset=query.offset)
 
 
 def count_tickets(session: Session) -> int:

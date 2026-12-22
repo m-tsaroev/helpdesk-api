@@ -1,0 +1,76 @@
+PostgreSQL EXPLAIN (ANALYZE, BUFFERS) - lab-08
+Disposable benchmark database; same 100000 synthetic rows; no planner overrides.
+Rows distributed evenly across the four ticket statuses; 100 users, 80 distinct assigned owners.
+Data generation (executed on a new temporary database at revision f44ed02d8f06):
+INSERT INTO users (email, display_name)
+SELECT 'benchmark-' || n || '@example.com', 'Benchmark ' || n
+FROM generate_series(1,100) n;
+
+INSERT INTO tickets (title,description,status,priority,created_at,updated_at,owner_id)
+SELECT 'Benchmark ' || n, 'Synthetic record for query plan comparison',
+       (ARRAY['new','in_progress','resolved','closed'])[1+n%4], 'normal',
+       TIMESTAMPTZ '2026-01-01 00:00:00+00' + n * INTERVAL '1 minute',
+       TIMESTAMPTZ '2026-01-01 00:00:00+00' + n * INTERVAL '1 minute',
+       1+((n/4+n)%100)
+FROM generate_series(1,100000) n;
+ANALYZE tickets;
+ANALYZE users;
+
+The migration 737862f95808 was then applied between the two plans, followed by ANALYZE tickets.
+
+Query: SELECT t.*, u.id AS user_id, u.email, u.display_name FROM tickets t LEFT JOIN users u ON u.id=t.owner_id WHERE t.status='in_progress' ORDER BY t.created_at DESC,t.id DESC LIMIT 20 OFFSET 0;
+ total  | matching | owners
+--------+----------+--------
+ 100000 |    25000 |     80
+(1 row)
+
+WITHOUT composite index:
+                                                            QUERY PLAN
+----------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=3748.33..3748.38 rows=20 width=145) (actual time=15.372..15.375 rows=20 loops=1)
+   Buffers: shared hit=1761
+   ->  Sort  (cost=3748.33..3811.46 rows=25253 width=145) (actual time=15.371..15.373 rows=20 loops=1)
+         Sort Key: t.created_at DESC, t.id DESC
+         Sort Method: top-N heapsort  Memory: 35kB
+         Buffers: shared hit=1761
+         ->  Hash Left Join  (cost=3.25..3076.35 rows=25253 width=145) (actual time=0.036..9.290 rows=25000 loops=1)
+               Hash Cond: (t.owner_id = u.id)
+               Buffers: shared hit=1755
+               ->  Seq Scan on tickets t  (cost=0.00..3004.00 rows=25253 width=105) (actual time=0.007..7.110 rows=25000 loops=1)
+                     Filter: (status = 'in_progress'::text)
+                     Rows Removed by Filter: 75000
+                     Buffers: shared hit=1754
+               ->  Hash  (cost=2.00..2.00 rows=100 width=40) (actual time=0.018..0.019 rows=100 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 16kB
+                     Buffers: shared hit=1
+                     ->  Seq Scan on users u  (cost=0.00..2.00 rows=100 width=40) (actual time=0.002..0.006 rows=100 loops=1)
+                           Buffers: shared hit=1
+ Planning:
+   Buffers: shared hit=189
+ Planning Time: 0.539 ms
+ Execution Time: 15.418 ms
+(22 rows)
+
+WITH ix_tickets_status_created_id (status, created_at, id):
+                                                                              QUERY PLAN
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.57..7.29 rows=20 width=145) (actual time=0.050..0.074 rows=20 loops=1)
+   Buffers: shared hit=42 read=3
+   ->  Nested Loop Left Join  (cost=0.57..8400.74 rows=24983 width=145) (actual time=0.049..0.072 rows=20 loops=1)
+         Buffers: shared hit=42 read=3
+         ->  Index Scan Backward using ix_tickets_status_created_id on tickets t  (cost=0.42..7766.86 rows=24983 width=105) (actual time=0.034..0.043 rows=20 loops=1)
+               Index Cond: (status = 'in_progress'::text)
+               Buffers: shared hit=2 read=3
+         ->  Memoize  (cost=0.15..0.17 rows=1 width=40) (actual time=0.001..0.001 rows=1 loops=20)
+               Cache Key: t.owner_id
+               Cache Mode: logical
+               Hits: 0  Misses: 20  Evictions: 0  Overflows: 0  Memory Usage: 3kB
+               Buffers: shared hit=40
+               ->  Index Scan using users_pkey on users u  (cost=0.14..0.16 rows=1 width=40) (actual time=0.001..0.001 rows=1 loops=20)
+                     Index Cond: (id = t.owner_id)
+                     Buffers: shared hit=40
+ Planning:
+   Buffers: shared hit=226 read=1
+ Planning Time: 0.380 ms
+ Execution Time: 0.105 ms
+(19 rows)
