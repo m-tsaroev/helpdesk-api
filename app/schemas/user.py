@@ -7,3 +7,7 @@ class UserRead(BaseModel):
     id: int
     email: str
     display_name: str
+
+
+class UserProfile(UserRead):
+    is_active: bool
