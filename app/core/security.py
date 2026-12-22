@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 from secrets import token_urlsafe
 
 import jwt
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
 from pwdlib.exceptions import HashVerificationError, UnknownHashError
@@ -60,6 +60,7 @@ def create_access_token(user_id: int) -> str:
 
 
 def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     session: Session = Depends(get_db),
 ) -> User:
@@ -86,4 +87,11 @@ def get_current_user(
     user = session.get(User, user_id)
     if user is None or not user.is_active:
         raise credentials_error()
+    request.state.user_id = user.id
+    return user
+
+
+def require_admin(user: User = Depends(get_current_user)) -> User:
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Доступ запрещён")
     return user

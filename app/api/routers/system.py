@@ -2,7 +2,7 @@ from fastapi import APIRouter
 
 from app.core.config import settings
 
-router = APIRouter()
+router = APIRouter(prefix="/system")
 
 
 @router.get("/version", summary="Версия API", description="Возвращает текущую версию приложения.")

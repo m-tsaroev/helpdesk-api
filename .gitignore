@@ -7,4 +7,6 @@ __pycache__/
 .env.*
 !.env.example
 *.log
+*.log.*
 .DS_Store
+logs/

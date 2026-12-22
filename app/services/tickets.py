@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
-from app.models import Ticket
+from app.models import Ticket, User
 from app.schemas.ticket import TicketCreate, TicketListItem, TicketListQuery, TicketPage, TicketPatch, TicketUpdate
 from app.services.statuses import validate_transition
 from app.services.users import get_user_or_404
@@ -12,22 +12,24 @@ from app.services.users import get_user_or_404
 logger = logging.getLogger(__name__)
 
 
-def get_ticket_or_404(session: Session, ticket_id: int, *, for_update: bool = False) -> Ticket:
+def get_ticket_or_404(
+    session: Session, ticket_id: int, current_user: User, *, for_update: bool = False
+) -> Ticket:
     statement = select(Ticket).where(Ticket.id == ticket_id)
     if for_update:
         statement = statement.with_for_update()
     ticket = session.scalar(statement)
     if ticket is None:
         raise HTTPException(status_code=404, detail="Ticket not found")
+    if current_user.role != "admin" and ticket.owner_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Доступ запрещён")
     return ticket
 
 
-def create_ticket(session: Session, data: TicketCreate) -> Ticket:
-    if data.owner_id is not None:
-        get_user_or_404(session, data.owner_id)
+def create_ticket(session: Session, data: TicketCreate, current_user: User) -> Ticket:
     ticket = Ticket(
         title=data.title, description=data.description, priority=data.priority,
-        owner_id=data.owner_id,
+        owner_id=current_user.id,
     )
     session.add(ticket)
     session.flush()
@@ -37,8 +39,10 @@ def create_ticket(session: Session, data: TicketCreate) -> Ticket:
     return ticket
 
 
-def list_tickets(session: Session, query: TicketListQuery) -> TicketPage:
+def list_tickets(session: Session, query: TicketListQuery, current_user: User) -> TicketPage:
     filters = []
+    if current_user.role != "admin":
+        filters.append(Ticket.owner_id == current_user.id)
     if query.status is not None:
         filters.append(Ticket.status == query.status)
     if query.owner_id is not None:
@@ -67,12 +71,18 @@ def list_tickets(session: Session, query: TicketListQuery) -> TicketPage:
     return TicketPage(items=items, total=total, limit=query.limit, offset=query.offset)
 
 
-def count_tickets(session: Session) -> int:
-    return session.scalar(select(func.count()).select_from(Ticket)) or 0
+def count_tickets(session: Session, current_user: User) -> int:
+    statement = select(func.count()).select_from(Ticket)
+    if current_user.role != "admin":
+        statement = statement.where(Ticket.owner_id == current_user.id)
+    return session.scalar(statement) or 0
 
 
-def update_fields(session: Session, ticket_id: int, fields: dict) -> Ticket:
-    ticket = get_ticket_or_404(session, ticket_id, for_update=True)
+def update_fields(session: Session, ticket_id: int, fields: dict, current_user: User) -> Ticket:
+    ticket = get_ticket_or_404(session, ticket_id, current_user, for_update=True)
+    if current_user.role != "admin":
+        if "owner_id" in fields or (fields.get("status") == "closed" and ticket.status != "closed"):
+            raise HTTPException(status_code=403, detail="Доступ запрещён")
     if "status" in fields:
         validate_transition(ticket.status, fields["status"])
     if fields.get("owner_id") is not None:
@@ -85,19 +95,19 @@ def update_fields(session: Session, ticket_id: int, fields: dict) -> Ticket:
     return ticket
 
 
-def replace_ticket(session: Session, ticket_id: int, data: TicketUpdate) -> Ticket:
+def replace_ticket(session: Session, ticket_id: int, data: TicketUpdate, current_user: User) -> Ticket:
     fields = data.model_dump()
     if "owner_id" not in data.model_fields_set:
         fields.pop("owner_id")
-    return update_fields(session, ticket_id, fields)
+    return update_fields(session, ticket_id, fields, current_user)
 
 
-def patch_ticket(session: Session, ticket_id: int, data: TicketPatch) -> Ticket:
-    return update_fields(session, ticket_id, dict(data))
+def patch_ticket(session: Session, ticket_id: int, data: TicketPatch, current_user: User) -> Ticket:
+    return update_fields(session, ticket_id, dict(data), current_user)
 
 
-def delete_ticket(session: Session, ticket_id: int) -> None:
-    ticket = get_ticket_or_404(session, ticket_id, for_update=True)
+def delete_ticket(session: Session, ticket_id: int, current_user: User) -> None:
+    ticket = get_ticket_or_404(session, ticket_id, current_user, for_update=True)
     session.delete(ticket)
     session.commit()
     logger.info("Ticket deleted: id=%s", ticket_id)

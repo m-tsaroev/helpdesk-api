@@ -3,9 +3,9 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, undefer
 
-from app.core.security import create_access_token, credentials_error, hash_password, verify_password
+from app.core.security import credentials_error, hash_password, verify_password
 from app.models import User
-from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse
+from app.schemas.auth import LoginRequest, RegisterRequest
 
 
 def register(session: Session, data: RegisterRequest) -> User:
@@ -31,7 +31,7 @@ def register(session: Session, data: RegisterRequest) -> User:
     return user
 
 
-def login(session: Session, data: LoginRequest) -> TokenResponse:
+def authenticate(session: Session, data: LoginRequest) -> User:
     user = session.scalar(
         select(User).where(User.email == data.email).options(undefer(User.password_hash))
     )
@@ -39,4 +39,4 @@ def login(session: Session, data: LoginRequest) -> TokenResponse:
     valid = verify_password(data.password.get_secret_value(), stored_hash)
     if not valid or user is None or not user.is_active:
         raise credentials_error()
-    return TokenResponse(access_token=create_access_token(user.id))
+    return user

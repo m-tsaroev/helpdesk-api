@@ -8,12 +8,16 @@ from app.db import Base
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint("role IN ('user', 'admin')", name="users_role_check"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, Identity(always=True), primary_key=True)
     email: Mapped[str] = mapped_column(String(254), unique=True, nullable=False)
     display_name: Mapped[str] = mapped_column(String(120), nullable=False)
     password_hash: Mapped[str | None] = mapped_column(Text, deferred=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=sql_text("true"))
+    role: Mapped[str] = mapped_column(String(5), nullable=False, server_default=sql_text("'user'"))
 
     tickets: Mapped[list["Ticket"]] = relationship(back_populates="owner")
     comments: Mapped[list["Comment"]] = relationship(back_populates="author")

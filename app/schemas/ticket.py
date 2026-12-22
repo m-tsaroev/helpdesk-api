@@ -9,7 +9,7 @@ from app.schemas.user import UserRead
 TicketTitle = Annotated[str, Field(min_length=3, max_length=120)]
 TicketDescription = Annotated[str, Field(min_length=10)]
 TicketStatus = Literal["new", "in_progress", "resolved", "closed"]
-UserId = Annotated[int, Field(gt=0)]
+UserId = Annotated[int, Field(gt=0, le=2147483647)]
 TicketPriority = Literal["low", "normal", "high"]
 
 
@@ -19,11 +19,11 @@ class TicketCreate(BaseModel):
     title: TicketTitle
     description: TicketDescription
     priority: TicketPriority = "normal"
-    owner_id: UserId | None = None
 
 
 class TicketUpdate(TicketCreate):
     status: TicketStatus
+    owner_id: UserId | None = None
 
 
 class TicketPatch(TypedDict, total=False):

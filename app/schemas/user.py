@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict
 
 
@@ -11,3 +13,4 @@ class UserRead(BaseModel):
 
 class UserProfile(UserRead):
     is_active: bool
+    role: Literal["user", "admin"]
