@@ -14,7 +14,7 @@ class Settings:
 
 settings = Settings(
     app_name=os.getenv("APP_NAME", "Helpdesk API"),
-    version=os.getenv("APP_VERSION", "0.10.0"),
+    version=os.getenv("APP_VERSION", "0.11.0"),
     debug=os.getenv("DEBUG", "false").strip().lower() in {"1", "true", "yes", "on"},
     database_url=os.getenv("DATABASE_URL"),
     secret_key=os.getenv("SECRET_KEY"),

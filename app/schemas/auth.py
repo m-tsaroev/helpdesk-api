@@ -3,6 +3,8 @@ from typing import Annotated, Literal
 from email_validator import EmailNotValidError, validate_email
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
+from app.schemas.common import NO_NUL_PATTERN
+
 
 def normalize_email(value: str) -> str:
     try:
@@ -21,7 +23,7 @@ def normalize_email(value: str) -> str:
 
 
 Email = Annotated[str, Field(min_length=3, max_length=254), AfterValidator(normalize_email)]
-DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120, pattern=NO_NUL_PATTERN)]
 
 
 class RegisterRequest(BaseModel):
